@@ -697,6 +697,58 @@ function swiss(ids){
   }
   return {games};
 }
+function fallbackSwissRound(ids){
+  const ranked=[...S.players].filter(p=>ids.includes(p.id)).sort(compareSwiss);
+  const pWins=new Map(S.players.map(p=>[p.id,p.w||0]));
+  const R=relations(),n=ranked.length,dp=Array(n+1).fill(null);
+  dp[n]={maxGap:0,totalGap:0,mixed:0,splits:0,blocks:[]};
+  const better=(a,b)=>{
+    if(!b)return true;
+    for(const k of ['maxGap','totalGap','mixed','splits']){
+      if(a[k]!==b[k])return a[k]<b[k];
+    }
+    return false;
+  };
+  for(let i=n-1;i>=0;i--){
+    for(let j=i+2;j<=n;j++){
+      const types=composition(j-i);
+      if(!types||!dp[j])continue;
+      const block=ranked.slice(i,j),ws=block.map(p=>pWins.get(p.id)||0);
+      const gap=Math.max(...ws)-Math.min(...ws);
+      let totalGap=0;
+      for(let a=0;a<ws.length;a++)for(let b=a+1;b<ws.length;b++)totalGap+=Math.abs(ws[a]-ws[b]);
+      const mixed=gap>0?1:0;
+      const splits=(j<n&&(pWins.get(ranked[j-1].id)||0)===(pWins.get(ranked[j].id)||0))?1:0;
+      const candidate={
+        maxGap:Math.max(gap,dp[j].maxGap),
+        totalGap:totalGap+dp[j].totalGap,
+        mixed:mixed+dp[j].mixed,
+        splits:splits+dp[j].splits,
+        blocks:[{ids:block.map(p=>p.id),types}].concat(dp[j].blocks)
+      };
+      if(better(candidate,dp[i]))dp[i]=candidate;
+    }
+  }
+  if(!dp[0])return null;
+  const games=[];
+  for(const block of dp[0].blocks){
+    // En emergencia, primero se minimiza la diferencia de victorias y después
+    // se intentan evitar compañeros repetidos, rivales e inversiones.
+    let result=optimizeOrder(block.ids,block.types,R,'swiss',pWins);
+    if(!result){
+      const order=block.ids.slice().sort((a,b)=>(pWins.get(b)||0)-(pWins.get(a)||0));
+      let k=0,gs=[];
+      for(const z of block.types){
+        const [as,bs]=gameShape(z);
+        gs.push({teams:[order.slice(k,k+as),order.slice(k+as,k+z)]});
+        k+=z;
+      }
+      result={games:gs};
+    }
+    games.push(...result.games);
+  }
+  return {games};
+}
 function fallbackRound(ids){
   const types=composition(ids.length);if(!types)return null;
   const order=sh(ids);let k=0,games=[];
@@ -744,8 +796,9 @@ function gen(){
   // no encuentra una partición, generar una ronda de emergencia ordenada
   // por clasificación, manteniendo el torneo en marcha.
   if((!g||!valid(g))&&S.sys==='swiss'){
-    const ranked=[...S.players].sort(compareSwiss).map(p=>p.id);
-    g=fallbackRound(ranked);
+    // Emergencia suiza: conserva el orden por clasificación y busca la
+    // partición de grupos con la menor diferencia posible de victorias.
+    g=fallbackSwissRound(ids);
   }
   if(!g||!valid(g))g=fallbackRound(ids);
   if(!g||!valid(g))return alert('No se ha podido formar una ronda válida con las opciones actuales.');
