@@ -740,8 +740,13 @@ function gen(){
   }
   S.roundsData=oldRounds;
 
-  if((!g||!valid(g))&&S.sys==='swiss')
-    return alert('No se ha podido generar una ronda respetando el sistema suizo. No se ha creado una ronda aleatoria.');
+  // El campeonato nunca debe quedarse bloqueado. Si el suizo estricto
+  // no encuentra una partición, generar una ronda de emergencia ordenada
+  // por clasificación, manteniendo el torneo en marcha.
+  if((!g||!valid(g))&&S.sys==='swiss'){
+    const ranked=[...S.players].sort(compareSwiss).map(p=>p.id);
+    g=fallbackRound(ranked);
+  }
   if(!g||!valid(g))g=fallbackRound(ids);
   if(!g||!valid(g))return alert('No se ha podido formar una ronda válida con las opciones actuales.');
   const n=S.roundsData.length+1;
