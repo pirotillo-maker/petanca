@@ -657,14 +657,10 @@ function buildSwissMiniGroups(allRanked,pWins){
       if(better)dp[i]=candidate;
     }
   }
-  // Si queda una única persona en el grupo inferior, una partición válida
-  // solo puede situarla en el bloque inmediatamente superior; al evaluar
-  // la composición se calcula de nuevo para el grupo unido.
-  if(dp[0])return dp[0].blocks;
-  // Salvaguarda para tamaños extremos: no detener el campeonato.
-  const all=allRanked.map(p=>p.id);
-  if(composition(all.length))return [{wins:wins[0],ids:all}];
-  return [];
+  // Nunca mezclar categorías separadas para forzar una composición.
+  // Si no existe una partición formada por grupos iguales o adyacentes,
+  // se devuelve vacío y el sorteo suizo se detiene de forma segura.
+  return dp[0] ? dp[0].blocks : [];
 }
 function swiss(ids){
   if(!S.roundsData.length)return firstSwiss(ids);
@@ -672,6 +668,12 @@ function swiss(ids){
   const pWins=new Map(S.players.map(p=>[p.id,p.w||0]));
   const R=relations();
   const blocks=buildSwissMiniGroups(allRanked,pWins);
+  // Salvaguarda: ningún bloque puede saltarse una categoría de victorias.
+  if(!blocks.length)return null;
+  for(const block of blocks){
+    const blockWins=block.ids.map(id=>pWins.get(id)||0);
+    if(Math.max(...blockWins)-Math.min(...blockWins)>1)return null;
+  }
   const games=[];
   for(const block of blocks){
     let result=optimizeSwissMini(block.ids,R,pWins);
@@ -686,6 +688,12 @@ function swiss(ids){
     }
     if(!result)return null;
     games.push(...result.games);
+  }
+  // Comprobación final por partida: no permitir cruces entre categorías
+  // separadas (por ejemplo, 2 victorias contra 0 victorias).
+  for(const game of games){
+    const gameWins=game.teams.flat().map(id=>pWins.get(id)||0);
+    if(Math.max(...gameWins)-Math.min(...gameWins)>1)return null;
   }
   return {games};
 }
