@@ -788,17 +788,19 @@ function gen(){
   }catch(e){
     console.error('Error generando ronda:',e);
     S.roundsData=oldRounds;
-    return alert('Se ha producido un error al generar la ronda.');
+    // En suizo, un fallo del algoritmo estricto no debe detener el torneo:
+    // se pasa al generador de emergencia. En los demás sistemas se informa.
+    if(S.sys!=='swiss')return alert('Se ha producido un error al generar la ronda.');
+    g=null;
   }
   S.roundsData=oldRounds;
 
   // El campeonato nunca debe quedarse bloqueado. Si el suizo estricto
   // no encuentra una partición, generar una ronda de emergencia ordenada
-  // por clasificación, manteniendo el torneo en marcha.
+  // por clasificación y con la menor diferencia de victorias posible.
   if((!g||!valid(g))&&S.sys==='swiss'){
-    // Emergencia suiza: conserva el orden por clasificación y busca la
-    // partición de grupos con la menor diferencia posible de victorias.
-    g=fallbackSwissRound(ids);
+    try{g=fallbackSwissRound(ids);}
+    catch(e){console.error('Error en ronda suiza de emergencia:',e);g=null;}
   }
   if(!g||!valid(g))g=fallbackRound(ids);
   if(!g||!valid(g))return alert('No se ha podido formar una ronda válida con las opciones actuales.');
