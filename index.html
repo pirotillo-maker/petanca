@@ -668,24 +668,30 @@ function buildSwissMiniGroups(allRanked,pWins){
 }
 function swiss(ids){
   if(!S.roundsData.length)return firstSwiss(ids);
+
+  // La composición se calcula sobre TODOS los participantes, no por bloques
+  // de victorias independientes. Así, si el total es divisible entre cuatro,
+  // la ronda completa se forma exclusivamente con partidas de 2 contra 2.
   const allRanked=[...S.players].filter(p=>ids.includes(p.id)).sort(compareSwiss);
+  const ordered=allRanked.map(p=>p.id);
   const pWins=new Map(S.players.map(p=>[p.id,p.w||0]));
   const R=relations();
-  const blocks=buildSwissMiniGroups(allRanked,pWins);
-  const games=[];
-  for(const block of blocks){
-    let result=optimizeSwissMini(block.ids,R,pWins);
-    if(!result){
-      const types=composition(block.ids.length);
-      if(types){
-        // Último recurso: reparto directo del bloque, manteniendo su composición.
-        const order=sh(block.ids),gs=[];let k=0;
-        for(const z of types){const [as,bs]=gameShape(z);gs.push({teams:[order.slice(k,k+as),order.slice(k+as,k+z)]});k+=z;}
-        result={games:gs};
-      }
-    }
-    if(!result)return null;
-    games.push(...result.games);
+  const types=composition(ordered.length);
+  if(!types)return null;
+
+  // Optimiza primero la cercanía de victorias y después las repeticiones.
+  // Al usar una única composición global, los grupos de victorias consecutivos
+  // solo se mezclan cuando hace falta completar partidas de cuatro.
+  const optimized=optimizeOrder(ordered,types,R,'swiss',pWins);
+  if(optimized&&optimized.games&&optimized.games.length)return {games:optimized.games};
+
+  // Salvaguarda determinista: mantiene el orden de clasificación y la
+  // composición global calculada; nunca inventa tripletas adicionales.
+  const games=[];let k=0;
+  for(const z of types){
+    const [as,bs]=gameShape(z);
+    games.push({teams:[ordered.slice(k,k+as),ordered.slice(k+as,k+z)]});
+    k+=z;
   }
   return {games};
 }
@@ -702,9 +708,13 @@ function fallbackRound(ids){
 function complete(r){return r&&r.games.length&&r.games.every(g=>g.result&&g.result.a!=null&&g.result.b!=null)}
 function valid(g){
   const s=new Set();
+  // Si todos los participantes caben en partidas de cuatro, no se aceptan
+  // tripletas ni partidas incompletas en ningún modo de torneo.
+  const doublesOnly=S.players.length>=4&&S.players.length%4===0;
   for(const x of g.games){
     if(x.teams.length!==2)return false;
     const a=x.teams[0].length,b=x.teams[1].length;
+    if(doublesOnly&&(a!==2||b!==2))return false;
     if(!((a===1&&b===1)||(a===2&&b===2)||(a===3&&b===3)||(a===3&&b===2)||(a===2&&b===3)))return false;
     for(const t of x.teams)for(const id of t){if(s.has(id))return false;s.add(id)}
   }
