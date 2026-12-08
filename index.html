@@ -843,4 +843,21 @@ function render(){
   $('st').innerHTML=a.length?`<table><tr><th># Jugador</th><th>Pts</th><th>G</th><th>E</th><th>P</th><th>PF</th><th>PC</th><th>Dif.</th></tr>${a.map((p,i)=>{const tiedPrev=i>0&&compareSwiss(a[i-1],p)===0,tiedNext=i<a.length-1&&compareSwiss(p,a[i+1])===0;let rank=i+1;if(tiedPrev){for(let j=i-1;j>=0&&compareSwiss(a[j],p)===0;j--)rank=j+1}return `<tr><td>${rank}. ${esc(p.name)}${tiedPrev||tiedNext?' <b>(Empate)</b>':''}</td><td><b>${pts(p)}</b></td><td>${p.w}</td><td>${p.d}</td><td>${p.l}</td><td>${p.pf}</td><td>${p.pc}</td><td>${p.pf-p.pc}</td></tr>`}).join('')}</table><p class="muted">Desempates: victorias → diferencia de tantos → tantos a favor → enfrentamiento directo → fuerza de rivales. Si todos los criterios coinciden, los jugadores comparten posición y se marcan como (Empate); si hace falta decidir un ganador, se resuelve en el campo.</p><h3>Histórico de partidas</h3><div class="history-table-wrap" style="overflow:auto;max-width:100%;-webkit-overflow-scrolling:touch"><table><tr><th>Jugador</th>${S.roundsData.map(r=>`<th>R${r.number}</th>`).join('')}</tr>${hist}</table></div>`:'Sin jugadores.';
 }
 render();tab('config');
+</script><script id="PETANCA_FORCE_SW_UPDATE">
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      await reg.update();
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+    } catch (err) {
+      console.error('No se pudo actualizar la aplicación:', err);
+    }
+  });
+}
 </script></body></html>
