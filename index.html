@@ -657,10 +657,14 @@ function buildSwissMiniGroups(allRanked,pWins){
       if(better)dp[i]=candidate;
     }
   }
-  // Nunca mezclar categorías separadas para forzar una composición.
-  // Si no existe una partición formada por grupos iguales o adyacentes,
-  // se devuelve vacío y el sorteo suizo se detiene de forma segura.
-  return dp[0] ? dp[0].blocks : [];
+  // Si queda una única persona en el grupo inferior, una partición válida
+  // solo puede situarla en el bloque inmediatamente superior; al evaluar
+  // la composición se calcula de nuevo para el grupo unido.
+  if(dp[0])return dp[0].blocks;
+  // Salvaguarda para tamaños extremos: no detener el campeonato.
+  const all=allRanked.map(p=>p.id);
+  if(composition(all.length))return [{wins:wins[0],ids:all}];
+  return [];
 }
 function swiss(ids){
   if(!S.roundsData.length)return firstSwiss(ids);
@@ -668,12 +672,6 @@ function swiss(ids){
   const pWins=new Map(S.players.map(p=>[p.id,p.w||0]));
   const R=relations();
   const blocks=buildSwissMiniGroups(allRanked,pWins);
-  // Salvaguarda: ningún bloque puede saltarse una categoría de victorias.
-  if(!blocks.length)return null;
-  for(const block of blocks){
-    const blockWins=block.ids.map(id=>pWins.get(id)||0);
-    if(Math.max(...blockWins)-Math.min(...blockWins)>1)return null;
-  }
   const games=[];
   for(const block of blocks){
     let result=optimizeSwissMini(block.ids,R,pWins);
@@ -687,64 +685,6 @@ function swiss(ids){
       }
     }
     if(!result)return null;
-    games.push(...result.games);
-  }
-  // Comprobación final por partida: no permitir cruces entre categorías
-  // separadas (por ejemplo, 2 victorias contra 0 victorias).
-  for(const game of games){
-    const gameWins=game.teams.flat().map(id=>pWins.get(id)||0);
-    if(Math.max(...gameWins)-Math.min(...gameWins)>1)return null;
-  }
-  return {games};
-}
-function fallbackSwissRound(ids){
-  const ranked=[...S.players].filter(p=>ids.includes(p.id)).sort(compareSwiss);
-  const pWins=new Map(S.players.map(p=>[p.id,p.w||0]));
-  const R=relations(),n=ranked.length,dp=Array(n+1).fill(null);
-  dp[n]={maxGap:0,totalGap:0,mixed:0,splits:0,blocks:[]};
-  const better=(a,b)=>{
-    if(!b)return true;
-    for(const k of ['maxGap','totalGap','mixed','splits']){
-      if(a[k]!==b[k])return a[k]<b[k];
-    }
-    return false;
-  };
-  for(let i=n-1;i>=0;i--){
-    for(let j=i+2;j<=n;j++){
-      const types=composition(j-i);
-      if(!types||!dp[j])continue;
-      const block=ranked.slice(i,j),ws=block.map(p=>pWins.get(p.id)||0);
-      const gap=Math.max(...ws)-Math.min(...ws);
-      let totalGap=0;
-      for(let a=0;a<ws.length;a++)for(let b=a+1;b<ws.length;b++)totalGap+=Math.abs(ws[a]-ws[b]);
-      const mixed=gap>0?1:0;
-      const splits=(j<n&&(pWins.get(ranked[j-1].id)||0)===(pWins.get(ranked[j].id)||0))?1:0;
-      const candidate={
-        maxGap:Math.max(gap,dp[j].maxGap),
-        totalGap:totalGap+dp[j].totalGap,
-        mixed:mixed+dp[j].mixed,
-        splits:splits+dp[j].splits,
-        blocks:[{ids:block.map(p=>p.id),types}].concat(dp[j].blocks)
-      };
-      if(better(candidate,dp[i]))dp[i]=candidate;
-    }
-  }
-  if(!dp[0])return null;
-  const games=[];
-  for(const block of dp[0].blocks){
-    // En emergencia, primero se minimiza la diferencia de victorias y después
-    // se intentan evitar compañeros repetidos, rivales e inversiones.
-    let result=optimizeOrder(block.ids,block.types,R,'swiss',pWins);
-    if(!result){
-      const order=block.ids.slice().sort((a,b)=>(pWins.get(b)||0)-(pWins.get(a)||0));
-      let k=0,gs=[];
-      for(const z of block.types){
-        const [as,bs]=gameShape(z);
-        gs.push({teams:[order.slice(k,k+as),order.slice(k+as,k+z)]});
-        k+=z;
-      }
-      result={games:gs};
-    }
     games.push(...result.games);
   }
   return {games};
@@ -788,20 +728,12 @@ function gen(){
   }catch(e){
     console.error('Error generando ronda:',e);
     S.roundsData=oldRounds;
-    // En suizo, un fallo del algoritmo estricto no debe detener el torneo:
-    // se pasa al generador de emergencia. En los demás sistemas se informa.
-    if(S.sys!=='swiss')return alert('Se ha producido un error al generar la ronda.');
-    g=null;
+    return alert('Se ha producido un error al generar la ronda.');
   }
   S.roundsData=oldRounds;
 
-  // El campeonato nunca debe quedarse bloqueado. Si el suizo estricto
-  // no encuentra una partición, generar una ronda de emergencia ordenada
-  // por clasificación y con la menor diferencia de victorias posible.
-  if((!g||!valid(g))&&S.sys==='swiss'){
-    try{g=fallbackSwissRound(ids);}
-    catch(e){console.error('Error en ronda suiza de emergencia:',e);g=null;}
-  }
+  if((!g||!valid(g))&&S.sys==='swiss')
+    return alert('No se ha podido generar una ronda respetando el sistema suizo. No se ha creado una ronda aleatoria.');
   if(!g||!valid(g))g=fallbackRound(ids);
   if(!g||!valid(g))return alert('No se ha podido formar una ronda válida con las opciones actuales.');
   const n=S.roundsData.length+1;
