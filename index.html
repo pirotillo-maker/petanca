@@ -674,7 +674,7 @@ function swiss(ids){
   // la ronda completa se forma exclusivamente con partidas de 2 contra 2.
   const allRanked=[...S.players].filter(p=>ids.includes(p.id)).sort(compareSwiss);
   const ordered=allRanked.map(p=>p.id);
-  const pWins=new Map(S.players.map(p=>[p.id,p.w||0]));
+  const playerById=new Map(S.players.map(p=>[p.id,p]));
   const R=relations();
   const types=composition(ordered.length);
   if(!types)return null;
@@ -682,7 +682,7 @@ function swiss(ids){
   // Optimiza primero la cercanía de victorias y después las repeticiones.
   // Al usar una única composición global, los grupos de victorias consecutivos
   // solo se mezclan cuando hace falta completar partidas de cuatro.
-  const optimized=optimizeOrder(ordered,types,R,'swiss',pWins);
+  const optimized=optimizeOrder(ordered,types,R,'swiss',playerById);
   if(optimized&&optimized.games&&optimized.games.length)return {games:optimized.games};
 
   // Salvaguarda determinista: mantiene el orden de clasificación y la
