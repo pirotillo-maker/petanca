@@ -1,4 +1,4 @@
-const CACHE='mele-petanca-v20';
+const CACHE='mele-petanca-v21';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
